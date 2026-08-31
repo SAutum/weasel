@@ -13,7 +13,7 @@ show_notifications: true
 # how long a period notifications shows
 show_notifications_time: 1200
 # use global ascii status
-global_ascii: false
+global_ascii: true
 
 style:
   antialias_mode: default
@@ -574,3 +574,4 @@ preset_color_schemes:
     hilited_candidate_back_color: 0xd8bf00
     comment_text_color: 0x808080
     hilited_comment_text_color: 0x444444
+
