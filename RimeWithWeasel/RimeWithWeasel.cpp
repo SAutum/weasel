@@ -40,6 +40,8 @@ RimeWithWeaselHandler::RimeWithWeaselHandler(UI* ui)
       m_disabled(true),
       m_current_dark_mode(false),
       m_global_ascii_mode(false),
+      m_global_ascii_state_initialized(false),
+      m_global_ascii_state(false),
       m_show_notifications_time(1200),
       _UpdateUICallback(NULL) {
   m_ui->InServer() = true;
@@ -171,15 +173,6 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
       return 0;
   }
   RimeSessionId session_id = (RimeSessionId)rime_api->create_session();
-  if (m_global_ascii_mode) {
-    for (const auto& pair : m_session_status_map) {
-      if (pair.first) {
-        rime_api->set_option(session_id, "ascii_mode",
-                             !!pair.second.status.is_ascii_mode);
-        break;
-      }
-    }
-  }
 
   WeaselSessionId ipc_id =
       _GenerateNewWeaselSessionId(m_session_status_map, m_pid);
@@ -189,6 +182,8 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   session_status.style = m_base_style;
   session_status.session_id = session_id;
   _ReadClientInfo(ipc_id, buffer);
+  if (m_global_ascii_mode && m_global_ascii_state_initialized)
+    rime_api->set_option(session_id, "ascii_mode", Bool(m_global_ascii_state));
 
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
@@ -486,17 +481,24 @@ void RimeWithWeaselHandler::EndMaintenance() {
   m_session_status_map.clear();
 }
 
+void RimeWithWeaselHandler::_SetGlobalAsciiMode(bool ascii_mode) {
+  m_global_ascii_state = ascii_mode;
+  m_global_ascii_state_initialized = true;
+  for (auto& pair : m_session_status_map) {
+    rime_api->set_option(pair.second.session_id, "ascii_mode",
+                         Bool(ascii_mode));
+    pair.second.status.is_ascii_mode = Bool(ascii_mode);
+  }
+}
+
 void RimeWithWeaselHandler::SetOption(WeaselSessionId ipc_id,
                                       const std::string& opt,
                                       bool val) {
-  // from no-session client, not actual typing session
-  if (!ipc_id) {
-    if (m_global_ascii_mode && opt == "ascii_mode") {
-      for (auto& pair : m_session_status_map)
-        rime_api->set_option(to_session_id(pair.first), "ascii_mode", val);
-    } else {
-      rime_api->set_option(to_session_id(m_active_session), opt.c_str(), val);
-    }
+  if (m_global_ascii_mode && opt == "ascii_mode") {
+    _SetGlobalAsciiMode(val);
+  } else if (!ipc_id) {
+    // from no-session client, not actual typing session
+    rime_api->set_option(to_session_id(m_active_session), opt.c_str(), val);
   } else {
     rime_api->set_option(to_session_id(ipc_id), opt.c_str(), val);
   }
@@ -775,13 +777,11 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
         .append(L"status.schema_id=")
         .append(status.schema_id ? u8tow(status.schema_id) : std::wstring())
         .append(L"\n");
-    if (m_global_ascii_mode &&
-        (session_status.status.is_ascii_mode != status.is_ascii_mode)) {
-      for (auto& pair : m_session_status_map) {
-        if (pair.first != ipc_id)
-          rime_api->set_option(to_session_id(pair.first), "ascii_mode",
-                               !!status.is_ascii_mode);
-      }
+    if (m_global_ascii_mode) {
+      const bool ascii_mode = !!status.is_ascii_mode;
+      if (!m_global_ascii_state_initialized ||
+          m_global_ascii_state != ascii_mode)
+        _SetGlobalAsciiMode(ascii_mode);
     }
     session_status.status = status;
     rime_api->free_status(&status);
