@@ -183,8 +183,7 @@ DWORD RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat) {
   session_status.session_id = session_id;
   _ReadClientInfo(ipc_id, buffer);
   if (m_global_ascii_mode && m_global_ascii_state_initialized)
-    rime_api->set_option(session_id, "ascii_mode",
-                         Bool(m_global_ascii_state));
+    rime_api->set_option(session_id, "ascii_mode", Bool(m_global_ascii_state));
 
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
