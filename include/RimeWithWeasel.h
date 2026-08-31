@@ -124,4 +124,3 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   int m_show_notifications_time;
   DWORD m_pid;
 };
-
